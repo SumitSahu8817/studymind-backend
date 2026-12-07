@@ -42,6 +42,15 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 // Global API rate limit (100 req / 15 min per IP; skips /api/health)
 app.use('/api', globalRateLimiter);
 
+// Root info route (useful for Render root probes)
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    service: 'StudyMind API',
+    health: '/api/health',
+  });
+});
+
 // Routes
 app.use('/api/health', healthRouter);
 
