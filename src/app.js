@@ -19,7 +19,7 @@ const app = express();
 app.set('trust proxy', 1);
 
 const allowedOrigins = env.CLIENT_URL.split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 app.use(helmet());
