@@ -65,6 +65,8 @@ server/
 │   └── stdioEnv.js           # Routes info logs to stderr for clean JSON-RPC stdout
 ├── scripts/
 │   └── seedSample.js         # Seeds public demo workspace (OS, DBMS, DSA)
+├── seed/
+│   └── sampleNotebook.js     # Curated per-user Sample Prep Notebook dataset (OS, DBMS, Core CS)
 ├── src/
 │   ├── config/
 │   │   ├── db.js             # Non-blocking MongoDB connect + retry backoff
@@ -185,14 +187,15 @@ Expected response once connected:
 
 - `GET /`, `GET /api/health` — Service status and database readiness
 - `POST /api/auth/signup`, `verify-otp`, `resend-otp`, `login`, `forgot-password`, `reset-password` — Auth and email OTP flows
-- `GET /api/auth/me` — Authenticated user profile and daily quota usage
-- `GET/POST /api/notebooks`, `GET/PATCH/DELETE /api/notebooks/:id`, `PATCH /api/notebooks/:id/share` — Notebook management
+- `GET /api/auth/me`, `PATCH /api/auth/onboarding` — Authenticated user profile, daily quota usage, and onboarding state
+- `GET/POST /api/notebooks`, `POST /api/notebooks/sample`, `GET/PATCH/DELETE /api/notebooks/:id`, `PATCH /api/notebooks/:id/share` — Notebook management and idempotent sample workspace loader (zero quota cost)
 - `POST /api/ocr` — Stateless image-to-text OCR preview via Tesseract
 - `GET/POST/DELETE /api/notebooks/:id/sources` — PDF upload (`202` async indexing), text/OCR save, source deletion
+- `GET /api/notebooks/:id/chunks/:chunkId`, `GET /api/notebooks/:id/chunks/resolve` — Owner-only chunk text + parent source metadata lookup for the Source Inspector drawer
 - `GET/POST/DELETE /api/notebooks/:id/chat` — SSE-streamed agentic RAG doubt solver with citations
 - `GET/POST /api/notebooks/:id/cheatsheet` — Source-hashed cached KaTeX cheat sheet generation
 - `GET/POST /api/notebooks/:id/flashcards` — Grounded flashcard sets
-- `POST /api/notebooks/:id/quiz/generate`, `POST .../submit`, `GET .../history`, `GET /api/notebooks/:id/weak-areas` — Adaptive MCQs, per-option feedback, and weak-topic tracking
+- `POST /api/notebooks/:id/quiz/generate`, `POST .../submit`, `GET .../history`, `GET .../history/:attemptId`, `GET /api/notebooks/:id/weak-areas` — Adaptive MCQs, per-option feedback, saved attempt review, and weak-topic tracking
 - `GET /api/share/:shareToken`, `POST /api/share/:shareToken/copy` — Read-only public links and workspace cloning
 - `GET /api/demo`, `POST /api/demo/chat` — Public unauthenticated demo workspace
 - `GET /api/admin/users` — Admin user/usage overview (`ADMIN_EMAILS`)
