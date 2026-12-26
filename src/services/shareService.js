@@ -204,7 +204,9 @@ export async function copySharedNotebookToUser(targetUserId, shareToken) {
  * Fetches the seeded sample workspace for unauthenticated recruiters ("Try demo").
  */
 export async function getDemoWorkspace() {
-  const sample = await Notebook.findOne({ isSample: true }).sort({ createdAt: -1 }).lean();
+  const sample = await Notebook.findOne({ isSample: true, isPublic: true })
+    .sort({ createdAt: -1 })
+    .lean();
   if (!sample) {
     throw new AppError(
       'Demo workspace is not seeded yet. Run "npm run seed" in the server directory.',
@@ -219,7 +221,9 @@ export async function getDemoWorkspace() {
  * Streams a stateless, citations-only RAG answer strictly against the sample notebook.
  */
 export async function askDemoDoubtStream({ question, history = [], onEvent, signal }) {
-  const sample = await Notebook.findOne({ isSample: true }).sort({ createdAt: -1 }).lean();
+  const sample = await Notebook.findOne({ isSample: true, isPublic: true })
+    .sort({ createdAt: -1 })
+    .lean();
   if (!sample) {
     throw new AppError('Demo workspace is not seeded yet.', 404, 'DEMO_NOT_SEEDED');
   }
@@ -243,6 +247,7 @@ export async function askDemoDoubtStream({ question, history = [], onEvent, sign
     chunkId: chunk.chunkId,
     sourceId: chunk.sourceId,
     sourceTitle: chunk.sourceTitle,
+    sourceType: chunk.sourceType || 'text',
     citationLabel: chunk.citationLabel,
     pageNumber: chunk.pageNumber,
     text: chunk.text,
