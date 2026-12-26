@@ -43,6 +43,10 @@ const resetPasswordSchema = z.object({
   newPassword: z.string().min(8, 'Password must be at least 8 characters').max(128),
 });
 
+const onboardingSchema = z.object({
+  onboardingDone: z.boolean().optional().default(true),
+});
+
 router.post('/signup', authRateLimiter, validate(signupSchema), authController.signup);
 router.post('/verify-otp', authRateLimiter, validate(verifyOtpSchema), authController.verifyOtp);
 router.post('/resend-otp', authRateLimiter, validate(resendOtpSchema), authController.resendOtp);
@@ -50,5 +54,6 @@ router.post('/login', authRateLimiter, validate(loginSchema), authController.log
 router.post('/forgot-password', authRateLimiter, validate(forgotPasswordSchema), authController.forgotPassword);
 router.post('/reset-password', authRateLimiter, validate(resetPasswordSchema), authController.resetPassword);
 router.get('/me', requireAuth, authController.getMe);
+router.patch('/onboarding', requireAuth, validate(onboardingSchema), authController.updateOnboarding);
 
 export default router;

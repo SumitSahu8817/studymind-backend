@@ -75,6 +75,7 @@ const submitQuizSchema = z.object({
         correctIndex: z.number().int().min(0).max(3),
         topic: z.string().min(1),
         citation: z.string().min(1),
+        chunkId: z.string().trim().optional().default(''),
         explanation: z.string().min(1),
         wrongOptionReasons: z.array(z.string()).optional().default([]),
       })
@@ -83,8 +84,9 @@ const submitQuizSchema = z.object({
   answers: z.array(z.number().int().min(0).max(3)).min(1),
 });
 
-// Notebooks CRUD
+// Notebooks CRUD & Sample Workspace
 router.get('/', notebookController.listNotebooks);
+router.post('/sample', notebookController.loadSampleNotebook);
 router.post('/', validate(createNotebookSchema), notebookController.createNotebook);
 router.get('/:id', notebookController.getNotebook);
 router.patch('/:id', validate(updateNotebookSchema), notebookController.updateNotebook);
@@ -107,6 +109,10 @@ router.post(
   sourceController.createTextSource
 );
 router.delete('/:id/sources/:sourceId', sourceController.deleteSource);
+
+// Source Inspector chunks (owner-only)
+router.get('/:id/chunks/resolve', sourceController.resolveChunk);
+router.get('/:id/chunks/:chunkId', sourceController.getChunkDetail);
 
 // Doubt Solver (Agentic RAG Chat)
 router.get('/:id/chat', chatController.getChatHistory);
@@ -143,6 +149,7 @@ router.post(
 );
 router.post('/:id/quiz/submit', validate(submitQuizSchema), studyController.submitQuiz);
 router.get('/:id/quiz/history', studyController.getQuizHistory);
+router.get('/:id/quiz/history/:attemptId', studyController.getQuizAttempt);
 
 router.get('/:id/weak-areas', studyController.getWeakAreas);
 

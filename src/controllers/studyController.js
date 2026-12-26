@@ -69,6 +69,19 @@ export async function getQuizHistory(req, res, next) {
   }
 }
 
+export async function getQuizAttempt(req, res, next) {
+  try {
+    const attempt = await quizService.getQuizAttemptById(
+      req.user.id,
+      req.params.id,
+      req.params.attemptId
+    );
+    res.status(200).json({ success: true, attempt });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function getWeakAreas(req, res, next) {
   try {
     const stats = await quizService.getTopicStats(req.user.id, req.params.id);

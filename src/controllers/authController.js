@@ -62,3 +62,12 @@ export async function resetPassword(req, res, next) {
     next(err);
   }
 }
+
+export async function updateOnboarding(req, res, next) {
+  try {
+    const user = await authService.updateOnboarding(req.user.id, req.body.onboardingDone);
+    res.status(200).json({ success: true, user });
+  } catch (err) {
+    next(err);
+  }
+}

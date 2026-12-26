@@ -25,6 +25,7 @@ export function sanitizeUser(user) {
     email: user.email,
     isVerified: user.isVerified,
     role: user.role,
+    onboardingDone: Boolean(user.onboardingDone),
     usageCounters: user.usageCounters || {
       date: '',
       chatCount: 0,
@@ -447,4 +448,19 @@ export async function resetPassword({ email, otp, newPassword }) {
   return {
     message: 'Password reset successful! You can now log in with your new password.',
   };
+}
+
+/**
+ * Updates the onboarding completion status for the authenticated user.
+ */
+export async function updateOnboarding(userId, onboardingDone = true) {
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: { onboardingDone: Boolean(onboardingDone) } },
+    { new: true }
+  );
+  if (!user) {
+    throw new AppError('User not found.', 404, 'USER_NOT_FOUND');
+  }
+  return sanitizeUser(user);
 }

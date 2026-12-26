@@ -10,6 +10,7 @@ import { generateValidatedJson } from './llmService.js';
 import { queryKnowledgeBase, getWeakAreas } from './retrievalService.js';
 import { consumeQuota } from './quotaService.js';
 import { invalidateNotebookQuestionCache } from '../utils/cache.js';
+import { buildRefContext, resolveItemCitation } from '../utils/chunkMatcher.js';
 
 const mcqSchema = z.object({
   question: z.string().trim().min(5),
@@ -17,6 +18,8 @@ const mcqSchema = z.object({
   correctIndex: z.number().int().min(0).max(3),
   topic: z.string().trim().min(2).max(120),
   citation: z.string().trim().min(1),
+  refId: z.coerce.number().int().positive().optional(),
+  chunkId: z.string().trim().optional().default(''),
   explanation: z.string().trim().min(5),
   wrongOptionReasons: z.array(z.string().trim()).length(4),
 });
@@ -60,7 +63,7 @@ export async function generateQuiz(
       'NO_READY_SOURCES'
     );
   }
-  const titleMap = new Map(readySources.map((s) => [s._id.toString(), s.title]));
+  const sourceMetaMap = new Map(readySources.map((s) => [s._id.toString(), s]));
 
   let selectedChunks = [];
   let focusTopics = [];
@@ -102,7 +105,7 @@ export async function generateQuiz(
       sourceId: { $in: readySources.map((s) => s._id) },
     })
       .sort({ sourceId: 1, chunkIndex: 1 })
-      .select('sourceId text citationLabel')
+      .select('_id sourceId text citationLabel')
       .lean();
 
     const maxChunks = 16;
@@ -114,11 +117,6 @@ export async function generateQuiz(
         selectedChunks.push(allChunks[Math.floor(i * step)]);
       }
     }
-    selectedChunks = selectedChunks.map((c) => ({
-      sourceTitle: titleMap.get(c.sourceId.toString()) || 'Uploaded Source',
-      citationLabel: c.citationLabel,
-      text: c.text,
-    }));
   }
 
   if (selectedChunks.length === 0) {
@@ -127,9 +125,7 @@ export async function generateQuiz(
 
   await consumeQuota(userId, 'generation');
 
-  const contextText = selectedChunks
-    .map((c) => `[${c.sourceTitle} • ${c.citationLabel}]\n${c.text}`)
-    .join('\n\n---\n\n');
+  const { contextText, refMap, candidates } = buildRefContext(selectedChunks, sourceMetaMap);
 
   const focusDirective =
     mode === 'weak_topics' || mode === 'topic'
@@ -140,12 +136,14 @@ export async function generateQuiz(
 Create exactly ${targetCount} multiple-choice questions grounded STRICTLY in the provided passages.
 ${focusDirective}
 
+Each passage begins with "[Ref #N | Citation: Source Title • Page/Label]".
 Rules for each question:
 - "question": clear exam-style question.
 - "options": array of exactly 4 distinct answer choices.
 - "correctIndex": integer 0, 1, 2, or 3 indicating the single correct option.
 - "topic": short 2-4 word topic tag (e.g. "Normalization", "Deadlock Avoidance").
-- "citation": exact "[Source Title • Page/Label]" from the passage supporting the answer.
+- "refId": integer N of the passage supporting the answer.
+- "citation": exact "Source Title • Page/Label" from the passage supporting the answer.
 - "explanation": clear explanation of why the correct option is right based on the notes.
 - "wrongOptionReasons": array of 4 strings (index 0..3). For the correct index put "Correct answer."; for each wrong option index explain concisely why that specific option is wrong or misleading according to the notes.
 
@@ -157,6 +155,7 @@ Return ONLY valid JSON:
       "options": ["A", "B", "C", "D"],
       "correctIndex": 0,
       "topic": "string",
+      "refId": 1,
       "citation": "string",
       "explanation": "string",
       "wrongOptionReasons": ["Correct answer.", "why B is wrong", "why C is wrong", "why D is wrong"]
@@ -172,10 +171,75 @@ Return ONLY valid JSON:
     maxTokens: 3200,
   });
 
+  const ctx = { refMap, candidates };
+  const resolvedQuestions = parsed.questions.slice(0, targetCount).map((q) => {
+    const resolved = resolveItemCitation(
+      {
+        refId: q.refId,
+        chunkId: q.chunkId,
+        citation: q.citation,
+        snippet: `${q.question} ${q.explanation}`,
+      },
+      ctx
+    );
+    return {
+      question: q.question,
+      options: q.options,
+      correctIndex: q.correctIndex,
+      topic: q.topic,
+      citation: resolved.citation,
+      chunkId: resolved.chunkId,
+      explanation: q.explanation,
+      wrongOptionReasons: q.wrongOptionReasons,
+    };
+  });
+
   return {
     mode,
     focusTopics,
-    questions: parsed.questions.slice(0, targetCount),
+    questions: resolvedQuestions,
+  };
+}
+
+function buildGradedResults(questions, answers) {
+  let score = 0;
+  const wrongTopicsSet = new Set();
+
+  const results = questions.map((q, idx) => {
+    const chosenIndex = answers[idx];
+    const isCorrect = chosenIndex === q.correctIndex;
+    if (isCorrect) {
+      score += 1;
+    } else {
+      wrongTopicsSet.add(q.topic);
+    }
+
+    const whyWrong =
+      !isCorrect && chosenIndex >= 0 && chosenIndex <= 3
+        ? q.wrongOptionReasons?.[chosenIndex] || 'This option does not match the source material.'
+        : '';
+
+    return {
+      index: idx,
+      question: q.question,
+      options: q.options,
+      topic: q.topic,
+      citation: q.citation,
+      chunkId: q.chunkId || '',
+      chosenIndex,
+      correctIndex: q.correctIndex,
+      isCorrect,
+      whyWrong,
+      whyRight: q.explanation,
+    };
+  });
+
+  return {
+    score,
+    totalQuestions: questions.length,
+    percentage: Math.round((score / questions.length) * 100),
+    wrongTopics: [...wrongTopicsSet],
+    results,
   };
 }
 
@@ -193,44 +257,15 @@ export async function submitQuizAttempt(userId, notebookId, { questions, answers
     );
   }
 
-  let score = 0;
-  const wrongTopicsSet = new Set();
+  const graded = buildGradedResults(questions, answers);
   const topicUpdates = new Map(); // topic -> { attempts, wrongCount }
 
-  const results = questions.map((q, idx) => {
-    const chosenIndex = answers[idx];
-    const isCorrect = chosenIndex === q.correctIndex;
-    if (isCorrect) {
-      score += 1;
-    } else {
-      wrongTopicsSet.add(q.topic);
-    }
-
-    const prev = topicUpdates.get(q.topic) || { attempts: 0, wrongCount: 0 };
+  graded.results.forEach((item) => {
+    const prev = topicUpdates.get(item.topic) || { attempts: 0, wrongCount: 0 };
     prev.attempts += 1;
-    if (!isCorrect) prev.wrongCount += 1;
-    topicUpdates.set(q.topic, prev);
-
-    const whyWrong =
-      !isCorrect && chosenIndex >= 0 && chosenIndex <= 3
-        ? q.wrongOptionReasons?.[chosenIndex] || 'This option does not match the source material.'
-        : '';
-
-    return {
-      index: idx,
-      question: q.question,
-      options: q.options,
-      topic: q.topic,
-      citation: q.citation,
-      chosenIndex,
-      correctIndex: q.correctIndex,
-      isCorrect,
-      whyWrong,
-      whyRight: q.explanation,
-    };
+    if (!item.isCorrect) prev.wrongCount += 1;
+    topicUpdates.set(item.topic, prev);
   });
-
-  const wrongTopics = [...wrongTopicsSet];
 
   // Persist QuizAttempt and update TopicStat concurrently
   const statOps = [...topicUpdates.entries()].map(([topicName, counts]) =>
@@ -253,9 +288,9 @@ export async function submitQuizAttempt(userId, notebookId, { questions, answers
       mode,
       questions,
       answers,
-      score,
-      totalQuestions: questions.length,
-      wrongTopics,
+      score: graded.score,
+      totalQuestions: graded.totalQuestions,
+      wrongTopics: graded.wrongTopics,
     }),
     ...statOps,
   ]);
@@ -265,11 +300,7 @@ export async function submitQuizAttempt(userId, notebookId, { questions, answers
 
   return {
     attemptId: attempt._id.toString(),
-    score,
-    totalQuestions: questions.length,
-    percentage: Math.round((score / questions.length) * 100),
-    wrongTopics,
-    results,
+    ...graded,
     topicStats: weakAreas,
   };
 }
@@ -312,4 +343,26 @@ export async function getQuizHistory(userId, notebookId) {
     .limit(20)
     .select('mode score totalQuestions wrongTopics createdAt')
     .lean();
+}
+
+/**
+ * Fetches a single graded quiz attempt with full explanations & citations (owner-only).
+ */
+export async function getQuizAttemptById(userId, notebookId, attemptId) {
+  await getNotebookOrThrow(userId, notebookId);
+  assertObjectId(attemptId, 'attempt ID');
+
+  const attempt = await QuizAttempt.findOne({ _id: attemptId, notebookId, userId }).lean();
+  if (!attempt) {
+    throw new AppError('Quiz attempt not found.', 404, 'QUIZ_ATTEMPT_NOT_FOUND');
+  }
+
+  const graded = buildGradedResults(attempt.questions || [], attempt.answers || []);
+  return {
+    attemptId: attempt._id.toString(),
+    mode: attempt.mode,
+    createdAt: attempt.createdAt,
+    questions: attempt.questions || [],
+    ...graded,
+  };
 }
