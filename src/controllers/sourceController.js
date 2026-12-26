@@ -1,4 +1,5 @@
 import * as ingestionService from '../services/ingestionService.js';
+import * as chunkService from '../services/chunkService.js';
 
 export async function runOcr(req, res, next) {
   try {
@@ -62,6 +63,31 @@ export async function deleteSource(req, res, next) {
       req.params.sourceId
     );
     res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getChunkDetail(req, res, next) {
+  try {
+    const chunk = await chunkService.getChunkDetail(
+      req.user.id,
+      req.params.id,
+      req.params.chunkId
+    );
+    res.status(200).json({ success: true, chunk });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function resolveChunk(req, res, next) {
+  try {
+    const chunk = await chunkService.resolveChunkForCitation(req.user.id, req.params.id, {
+      citation: req.query.citation || '',
+      snippet: req.query.snippet || '',
+    });
+    res.status(200).json({ success: true, chunk });
   } catch (err) {
     next(err);
   }

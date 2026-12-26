@@ -203,6 +203,7 @@ export async function askDoubtStream({ userId, notebookId, question, onEvent, si
           chunkId: chunk.chunkId,
           sourceId: chunk.sourceId,
           sourceTitle: chunk.sourceTitle,
+          sourceType: chunk.sourceType || 'text',
           citationLabel: chunk.citationLabel,
           pageNumber: chunk.pageNumber,
           text: chunk.text,

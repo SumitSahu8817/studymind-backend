@@ -99,7 +99,9 @@ export function createStudyMindMcpServer(getUserId) {
           count: chunks.length,
           results: chunks.map((c, idx) => ({
             index: idx + 1,
+            chunkId: c.chunkId,
             sourceTitle: c.sourceTitle,
+            sourceType: c.sourceType || 'text',
             citationLabel: c.citationLabel,
             pageNumber: c.pageNumber,
             score: c.score,

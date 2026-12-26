@@ -45,21 +45,25 @@ async function fallbackCosineSearch({ userId, notebookId, queryVector, limit }) 
     userId,
     notebookId,
   })
-    .select('_id title')
+    .select('_id title type')
     .lean();
-  const titleMap = new Map(sources.map((s) => [s._id.toString(), s.title]));
+  const metaMap = new Map(sources.map((s) => [s._id.toString(), s]));
 
   return chunks
-    .map((chunk) => ({
-      chunkId: chunk._id.toString(),
-      sourceId: chunk.sourceId.toString(),
-      sourceTitle: titleMap.get(chunk.sourceId.toString()) || 'Uploaded Source',
-      text: chunk.text,
-      citationLabel: chunk.citationLabel,
-      pageNumber: chunk.pageNumber ?? null,
-      chunkIndex: chunk.chunkIndex,
-      score: cosineSimilarity(queryVector, chunk.embedding),
-    }))
+    .map((chunk) => {
+      const meta = metaMap.get(chunk.sourceId.toString());
+      return {
+        chunkId: chunk._id.toString(),
+        sourceId: chunk.sourceId.toString(),
+        sourceTitle: meta?.title || 'Uploaded Source',
+        sourceType: meta?.type || 'text',
+        text: chunk.text,
+        citationLabel: chunk.citationLabel,
+        pageNumber: chunk.pageNumber ?? null,
+        chunkIndex: chunk.chunkIndex,
+        score: cosineSimilarity(queryVector, chunk.embedding),
+      };
+    })
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }
@@ -119,6 +123,7 @@ export async function queryKnowledgeBase({ userId, notebookId, query, limit = 6 
           pageNumber: 1,
           chunkIndex: 1,
           sourceTitle: { $ifNull: ['$source.title', 'Uploaded Source'] },
+          sourceType: { $ifNull: ['$source.type', 'text'] },
           score: { $meta: 'vectorSearchScore' },
         },
       },
@@ -129,6 +134,7 @@ export async function queryKnowledgeBase({ userId, notebookId, query, limit = 6 
         chunkId: doc._id.toString(),
         sourceId: doc.sourceId.toString(),
         sourceTitle: doc.sourceTitle,
+        sourceType: doc.sourceType || 'text',
         text: doc.text,
         citationLabel: doc.citationLabel,
         pageNumber: doc.pageNumber ?? null,
