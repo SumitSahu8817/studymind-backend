@@ -6,6 +6,7 @@ const citationSchema = new mongoose.Schema(
     chunkId: { type: mongoose.Schema.Types.ObjectId, ref: 'Chunk' },
     sourceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Source' },
     sourceTitle: { type: String, required: true },
+    sourceType: { type: String, default: '' },
     citationLabel: { type: String, required: true },
     pageNumber: { type: Number, default: null },
     text: { type: String, required: true },

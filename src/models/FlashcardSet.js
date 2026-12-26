@@ -5,6 +5,7 @@ const cardSchema = new mongoose.Schema(
     front: { type: String, required: true, trim: true },
     back: { type: String, required: true, trim: true },
     citation: { type: String, required: true, trim: true },
+    chunkId: { type: String, default: '', trim: true },
   },
   { _id: false }
 );

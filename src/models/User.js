@@ -93,6 +93,10 @@ const userSchema = new mongoose.Schema(
       enum: ['user', 'admin'],
       default: 'user',
     },
+    onboardingDone: {
+      type: Boolean,
+      default: false,
+    },
     usageCounters: {
       type: usageCountersSchema,
       default: () => ({}),

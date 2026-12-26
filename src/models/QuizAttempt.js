@@ -9,6 +9,7 @@ const quizQuestionSchema = new mongoose.Schema(
     wrongOptionReasons: { type: [String], default: [] },
     topic: { type: String, required: true, trim: true },
     citation: { type: String, required: true, trim: true },
+    chunkId: { type: String, default: '', trim: true },
   },
   { _id: false }
 );
